@@ -1,4 +1,8 @@
 import {
+  LocalSettingsRecoveryStore,
+  SettingsRecoveryReason
+} from '@mnaoumov/obsidian-lib/settings-recovery';
+import {
   beforeEach,
   describe,
   expect,
@@ -12,34 +16,39 @@ import { notices } from './__mocks__/obsidian.ts';
 import { PluginSettingsComponent } from './PluginSettingsComponent.ts';
 import { PluginSettingsTab } from './PluginSettingsTab.ts';
 
-vi.mock('obsidian-dev-utils/obsidian/plugin/plugin-settings-tab', () => ({
+vi.mock('@mnaoumov/obsidian-lib/plugin/plugin-settings-tab', () => ({
   PluginSettingsTabBase: class {}
 }));
 
 // The library keeps its debug state on the global app.
+// eslint-disable-next-line typescript-dev-toolkit/no-top-level-global -- Obsidian's own global, which the test has to stand in for.
 Object.assign(window, { app: {} });
 
-interface Disk {
-  data: unknown;
-  exists: boolean;
-  failures: { load: number; save: number };
-  writes: number;
-}
+// The library keeps a copy of data.json in IndexedDB before changing its shape.
+const keepCopy = vi.spyOn(LocalSettingsRecoveryStore.prototype, 'keep').mockResolvedValue({ id: '1', keptAt: 0, path: '', rawText: '', reason: SettingsRecoveryReason.LossyRewrite });
 
 function copy(value: unknown): unknown {
   return value === undefined ? value : JSON.parse(JSON.stringify(value));
 }
 
 /**
- * The real dev-utils settings code over an in-memory data.json. As in Obsidian,
+ * The real library settings code over an in-memory data.json. As in Obsidian,
  * `disk.data` is `null` when there is no file and `undefined` when the file is
  * there but cannot be parsed.
  */
-async function loadSettings(initial: unknown, exists = initial !== null, loadFailures = 0) {
-  const disk: Disk = { data: initial, exists, failures: { load: loadFailures, save: 0 }, writes: 0 };
+async function loadSettings(initial: unknown, exists = initial !== null, loadFailures = 0, rawText?: string) {
+  const disk = { data: initial, exists, failures: { load: loadFailures, save: 0 }, rawText, writes: 0 };
   let onExternalChange: () => Promise<void> = () => Promise.resolve();
   const fake = {
-    app: { vault: { adapter: { exists: (): Promise<boolean> => Promise.resolve(disk.exists) } } },
+    app: {
+      vault: {
+        adapter: {
+          exists: (): Promise<boolean> => Promise.resolve(disk.exists),
+          read: (): Promise<string> => disk.rawText === undefined ? Promise.reject(new Error('unreadable')) : Promise.resolve(disk.rawText),
+          stat: (): Promise<null> => Promise.resolve(null)
+        }
+      }
+    },
     loadData: (): Promise<unknown> => disk.failures.load-- > 0 ? Promise.reject(new SyntaxError('corrupt')) : Promise.resolve(copy(disk.data)),
     manifest: { dir: 'plugins/create-note-with-type', id: 'create-note-with-type' },
     on: (name: string, callback: () => Promise<void>): unknown => {
@@ -136,13 +145,14 @@ describe('settings', () => {
     expect(disk.data).toStrictEqual({ ...DEFAULTS, frontmatterKey: 'kind', wikilinkFields: 'parent' });
   });
 
-  it('writes a failed edit with the next one', async () => {
+  it('reverts an edit that fails to save, and saves the next one', async () => {
     const spy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
-    const { disk, set } = await loadSettings(DEFAULTS);
+    const { disk, get, set } = await loadSettings(DEFAULTS);
     disk.failures.save = 1;
     await expect(set('frontmatterKey', 'kind')).rejects.toThrow('disk full');
+    expect(get('frontmatterKey')).toBe('type');
     await set('commaList', false);
-    expect(disk.data).toStrictEqual({ ...DEFAULTS, commaList: false, frontmatterKey: 'kind' });
+    expect(disk.data).toStrictEqual({ ...DEFAULTS, commaList: false });
     spy.mockRestore();
   });
 
@@ -198,6 +208,22 @@ describe.each([
     expect(get('frontmatterKey')).toBe('synced');
     await set('commaList', false);
     expect(disk.data).toStrictEqual({ ...DEFAULTS, commaList: false, frontmatterKey: 'synced' });
+  });
+});
+
+describe('a data.json that the library also fails to parse', () => {
+  it('is kept as a recovery copy, left alone, and reported once', async () => {
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    notices.length = 0;
+    keepCopy.mockClear();
+    const rawText = '{ "frontmatterKey": "ki';
+    const { disk, reload, set } = await loadSettings(undefined, true, 0, rawText);
+    await reload();
+    await set('commaList', false);
+    expect(disk.writes).toBe(0);
+    expect(keepCopy).toHaveBeenCalledWith(expect.objectContaining({ rawText }));
+    expect(notices).toHaveLength(1);
+    spy.mockRestore();
   });
 });
 

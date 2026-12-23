@@ -9,12 +9,12 @@ import {
 } from 'obsidian';
 
 export interface NoteRequest {
-  commaList: boolean;
-  key: string;
-  linkPath: string;
-  sourcePath: string;
-  value: string;
-  wikilinkFields: string;
+  readonly commaList: boolean;
+  readonly key: string;
+  readonly linkPath: string;
+  readonly sourcePath: string;
+  readonly value: string;
+  readonly wikilinkFields: string;
 }
 
 /**
@@ -75,12 +75,9 @@ function formatValue(app: App, { commaList, key, sourcePath, value, wikilinkFiel
 
   function formatOne(raw: string): string {
     const trimmed = raw.trim();
-    if (!trimmed || trimmed.startsWith('[[')) {
-      return trimmed;
-    }
     // Only a wikilink field holds note names. Anywhere else, `AC/DC`, a URL or a
     // Date is just text.
-    if (!shouldWikilink) {
+    if (!trimmed || trimmed.startsWith('[[') || !shouldWikilink) {
       return trimmed;
     }
     // A slash is a folder only if it leads to a note. Otherwise keep it, rather

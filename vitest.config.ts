@@ -13,7 +13,7 @@ export default defineConfig({
     include: ['src/**/*.test.ts'],
     server: {
       // Inlined so that its `obsidian` imports resolve to the stub too.
-      deps: { inline: ['obsidian-dev-utils'] }
+      deps: { inline: [/@mnaoumov\//] }
     }
   }
 });

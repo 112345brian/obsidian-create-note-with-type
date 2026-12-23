@@ -12,13 +12,13 @@ import { PluginSettings } from './PluginSettings.ts';
 const cleanups: (() => void)[] = [];
 
 // The settings component and tab are covered by PluginSettingsTab.test.ts.
-vi.mock('obsidian-dev-utils/obsidian/components/plugin-settings-tab-component', () => ({
+vi.mock('@mnaoumov/obsidian-lib/components/plugin-settings-tab-component', () => ({
   PluginSettingsTabComponent: class {}
 }));
 vi.mock('./PluginSettingsComponent.ts', () => ({ PluginSettingsComponent: class {} }));
 vi.mock('./PluginSettingsTab.ts', () => ({ PluginSettingsTab: class {} }));
 
-vi.mock('obsidian-dev-utils/obsidian/plugin/plugin', () => ({
+vi.mock('@mnaoumov/obsidian-lib/plugin/plugin', () => ({
   PluginBase: class {
     public addChild(): unknown {
       return { loadWithPromises: (): null => null, settings: new PluginSettings() };
@@ -42,7 +42,7 @@ vi.mock('obsidian-dev-utils/obsidian/plugin/plugin', () => ({
 }));
 
 interface Command {
-  editorCheckCallback: (checking: boolean, editor: unknown, ctx: unknown) => boolean;
+  readonly editorCheckCallback: (checking: boolean, editor: unknown, ctx: unknown) => boolean;
 }
 
 const handlers = new Map<string, (arg: unknown) => void>();

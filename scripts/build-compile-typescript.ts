@@ -1,4 +1,4 @@
-import { buildCompileTypeScript } from 'obsidian-dev-utils/script-utils/build';
-import { wrapCliTask } from 'obsidian-dev-utils/script-utils/cli-utils';
+import { buildCompileTypeScript } from '@mnaoumov/typescript-dev-toolkit/build';
+import { wrapCliTask } from '@mnaoumov/typescript-dev-toolkit/cli-utils';
 
 await wrapCliTask(() => buildCompileTypeScript());

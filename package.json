@@ -1,7 +1,6 @@
 {
   "name": "create-note-with-type",
   "version": "0.2.1",
-  "description": "Hover over a dead link to create the note with frontmatter fields pre-filled.",
   "keywords": [],
   "license": "MIT",
   "author": "112345brian",
@@ -26,21 +25,25 @@
     "@codemirror/language": "6.11.2",
     "@codemirror/state": "6.7.6",
     "@codemirror/view": "6.43.13",
+    "@mnaoumov/obsidian-dev-toolkit": "16.5.0",
+    "@mnaoumov/typescript-dev-toolkit": "15.6.0",
+    "@obsidian-typings/obsidian-public-latest": "^6.61.0",
     "@tsconfig/strictest": "latest",
     "@types/node": "25.0.3",
     "eslint-plugin-obsidianmd": "0.6.0",
     "jiti": "latest",
     "jsdom": "^29.1.1",
     "obsidian": "^1.16.0",
-    "obsidian-dev-utils": "107.5.1",
-    "obsidian-typings": "^5.22.0",
-    "vitest": "^4.1.8",
-    "obsidian-integration-testing": "^17.10.0"
+    "vitest": "^5.1.0"
   },
   "overrides": {
     "@antfu/utils": "9.2.0",
     "boolean": "npm:dry-uninstall",
     "dompurify": "3.0.1",
     "type-fest": "latest"
+  },
+  "dependencies": {
+    "@mnaoumov/obsidian-lib": "14.1.0",
+    "@mnaoumov/typescript-lib": "^4.2.1"
   }
 }

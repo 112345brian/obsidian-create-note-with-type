@@ -4,11 +4,11 @@ import type {
 } from 'obsidian';
 
 import { EditorView } from '@codemirror/view';
+import { invokeAsyncSafely } from '@mnaoumov/typescript-lib/async';
 import {
   FileView,
   Notice
 } from 'obsidian';
-import { invokeAsyncSafely } from 'obsidian-dev-utils/async';
 
 import { createNote } from './createNote.ts';
 import {
@@ -28,12 +28,12 @@ const WINDOW_MARGIN = 8;
  * across windows only from Obsidian 1.16.0, and `minAppVersion` is lower.
  */
 interface CrossWindowNode {
-  instanceOf: (type: typeof HTMLElement) => boolean;
+  readonly instanceOf: (type: typeof HTMLElement) => boolean;
 }
 
 interface UnresolvedLink {
-  el: HTMLElement;
-  linktext: string;
+  readonly el: HTMLElement;
+  readonly linktext: string;
 }
 
 export class DeadLinkPopoverManager {

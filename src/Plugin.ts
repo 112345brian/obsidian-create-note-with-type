@@ -5,8 +5,8 @@ import type {
 } from 'obsidian';
 import type { ReadonlyDeep } from 'type-fest';
 
-import { PluginSettingsTabComponent } from 'obsidian-dev-utils/obsidian/components/plugin-settings-tab-component';
-import { PluginBase } from 'obsidian-dev-utils/obsidian/plugin/plugin';
+import { PluginSettingsTabComponent } from '@mnaoumov/obsidian-lib/components/plugin-settings-tab-component';
+import { PluginBase } from '@mnaoumov/obsidian-lib/plugin/plugin';
 
 import type { PluginSettings } from './PluginSettings.ts';
 
@@ -29,11 +29,19 @@ export class Plugin extends PluginBase {
   protected override async onloadImpl(): Promise<void> {
     await super.onloadImpl();
     this.settingsComponent = this.addChild(new PluginSettingsComponent(this));
-    // Rejects on a data.json that cannot be read, so that the plugin fails to load
-    // Rather than run on the defaults and save them over it. `whenLoadedFromFile`
-    // Would never settle.
+    // Replaces the library's own empty one, which would read data.json too.
+    this.pluginSettingsComponent = this.settingsComponent;
+    // The handlers below read the settings, so wait for data.json. This rejects
+    // if reading fails outright, where `whenLoadedFromFile` would never settle.
     await this.settingsComponent.loadWithPromises();
-    this.addChild(new PluginSettingsTabComponent({ plugin: this, pluginSettingsTab: new PluginSettingsTab(this, this.settingsComponent) }));
+    this.addChild(
+      new PluginSettingsTabComponent({
+        plugin: this,
+        pluginSettingsTab: new PluginSettingsTab(this, this.settingsComponent),
+        // The library's update notice and its settings section.
+        shouldShowChangelogNotice: false
+      })
+    );
 
     const popover = new DeadLinkPopoverManager(
       this.app,
@@ -48,6 +56,7 @@ export class Plugin extends PluginBase {
     });
 
     this.listenTo(this.app.workspace.containerEl.ownerDocument);
+    // eslint-disable-next-line obsidian-dev-toolkit/prefer-for-each-window -- Changing how windows are tracked is a separate change.
     this.registerEvent(this.app.workspace.on('window-open', (workspaceWindow) => {
       this.listenTo(workspaceWindow.doc);
     }));

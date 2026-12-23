@@ -20,10 +20,10 @@ import { DeadLinkPopoverManager } from './DeadLinkPopover.ts';
 type Harness = ReturnType<typeof setUp>;
 
 interface Options {
-  commaList?: boolean;
-  files?: Record<string, Record<string, unknown>>;
-  key?: string;
-  wikilinkFields?: string;
+  readonly commaList?: boolean;
+  readonly files?: Record<string, Record<string, unknown>>;
+  readonly key?: string;
+  readonly wikilinkFields?: string;
 }
 
 async function create(h: Harness, href: string, value: string): Promise<void> {
@@ -114,7 +114,7 @@ async function submit(input: HTMLInputElement, value: string): Promise<void> {
   await vi.advanceTimersByTimeAsync(0);
 }
 
-const title = (): string | undefined => document.querySelector('.note-type-creator-title')?.textContent ?? undefined;
+const title = () => document.querySelector('.note-type-creator-title')?.textContent;
 
 beforeEach(() => {
   vi.useFakeTimers();

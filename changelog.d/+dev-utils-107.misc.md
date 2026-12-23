@@ -1,1 +1,1 @@
-Upgraded `obsidian-dev-utils` to 107.5.1, which also adds an `Unlock active note` command.
+Moved from `obsidian-dev-utils`, which is retired, to `obsidian-lib`, which also adds an `Unlock active note` command. A setting change that fails to save is now reverted.

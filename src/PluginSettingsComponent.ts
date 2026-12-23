@@ -1,14 +1,17 @@
-import type { PluginBase } from 'obsidian-dev-utils/obsidian/plugin/plugin';
+import type { PluginBase } from '@mnaoumov/obsidian-lib/plugin/plugin';
 
+import { PluginSettingsComponentBase } from '@mnaoumov/obsidian-lib/components/plugin-settings-component';
+import {
+  PluginDataHandler,
+  PluginDataParseError
+} from '@mnaoumov/obsidian-lib/data-handler';
+import { noopAsync } from '@mnaoumov/typescript-lib/function';
 import { Notice } from 'obsidian';
-import { noopAsync } from 'obsidian-dev-utils/function';
-import { PluginSettingsComponentBase } from 'obsidian-dev-utils/obsidian/components/plugin-settings-component';
-import { PluginDataHandler } from 'obsidian-dev-utils/obsidian/data-handler';
 
 import { PluginSettings } from './PluginSettings.ts';
 
 interface PendingData {
-  data: unknown;
+  readonly data: unknown;
 }
 
 const UNREADABLE_MESSAGE = 'Note Type Creator could not read its settings file, so it is not saving changes. Changes made before the file can be read again will be lost.';
@@ -49,8 +52,21 @@ class GuardedDataHandler extends PluginDataHandler {
     }
   }
 
+  /** The notice in `read` covers this, and also says that nothing is being saved. */
+  protected override reportParseError(error: PluginDataParseError): void {
+    console.error(error);
+  }
+
   private async read(): Promise<unknown> {
-    const data = await super.loadData();
+    let data: unknown;
+    try {
+      data = await super.loadData();
+    } catch (error) {
+      // The library has kept a copy of the file's text on this device.
+      if (!(error instanceof PluginDataParseError)) {
+        throw error;
+      }
+    }
     const isFileAbsent = data === null && !(await this.owner.app.vault.adapter.exists(`${this.owner.manifest.dir ?? ''}/data.json`));
     const isUnreadable = !isFileAbsent && (typeof data !== 'object' || data === null || Array.isArray(data));
     if (isUnreadable && !this.isUnreadable) {

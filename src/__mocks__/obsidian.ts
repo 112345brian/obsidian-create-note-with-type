@@ -42,9 +42,9 @@ export class Notice {
 export const apiVersion = { current: '1.16.0' };
 
 interface ElementInfo {
-  attr?: Record<string, string>;
-  cls?: string;
-  text?: string;
+  readonly attr?: Record<string, string>;
+  readonly cls?: string;
+  readonly text?: string;
 }
 
 export class Component {
@@ -125,6 +125,7 @@ export function requireApiVersion(version: string): boolean {
 
 // Obsidian's additions to DOM nodes that the code under test reaches.
 function createEl(this: HTMLElement, tag: string, info: ElementInfo = {}): HTMLElement {
+  // eslint-disable-next-line obsidian-dev-toolkit/no-create-element -- This is the stand-in for `createEl`.
   const el = this.ownerDocument.createElement(tag);
   el.className = info.cls ?? '';
   el.textContent = info.text ?? '';

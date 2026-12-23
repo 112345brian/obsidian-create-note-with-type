@@ -1,4 +1,4 @@
-import { obsidianDevUtilsConfig } from 'obsidian-dev-utils/script-utils/linters/markdownlint-cli2-config';
+import { obsidianDevUtilsConfig } from '@mnaoumov/typescript-dev-toolkit/linters/markdownlint-cli2-config';
 
 export const config: typeof obsidianDevUtilsConfig = {
   ...obsidianDevUtilsConfig,
