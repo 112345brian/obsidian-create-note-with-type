@@ -236,11 +236,37 @@ describe('value formatting', () => {
     ['up', 'x', '[[x]]'],
     ['up', '[[x]]', '[[x]]'],
     ['up', '[[folder/x]]', '[[folder/x]]'],
-    ['up', 'folder/x, y', ['[[x]]', '[[y]]']]
+    // A slash is part of the value unless it names a note that exists.
+    ['up', 'folder/x, y', ['[[folder/x]]', '[[y]]']],
+    ['up', 'AC/DC', '[[AC/DC]]'],
+    ['type', 'AC/DC', 'AC/DC'],
+    ['type', 'https://example.com/a/b', 'https://example.com/a/b'],
+    ['type', '9/12/2026', '9/12/2026']
   ])('writes %s: %j', async (key, value, expected) => {
     const h = setUp({ key });
     await create(h, 'New', value);
     expect(h.files.get('src/New.md')?.[key]).toEqual(expected);
+  });
+});
+
+describe('values that match a note', () => {
+  it.each([
+    ['up', '[[Person]]'],
+    // Only wikilink fields take the note's name and path.
+    ['type', 'people/Person']
+  ])('writes %s as %j', async (key, expected) => {
+    const h = setUp({ files: { 'x/people/Person.md': {} }, key });
+    await create(h, 'New', 'people/Person');
+    expect(h.files.get('src/New.md')?.[key]).toBe(expected);
+  });
+});
+
+describe('blank frontmatter key', () => {
+  it.each(['', '  '])('creates nothing for %j and says why', async (key) => {
+    const h = setUp({ key });
+    await create(h, 'New', 'x');
+    expect(h.files.size).toBe(0);
+    expect(notices.join()).toContain('frontmatter key');
   });
 });
 

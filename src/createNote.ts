@@ -26,6 +26,9 @@ export interface NoteRequest {
  */
 export async function createNote(app: App, request: NoteRequest): Promise<void> {
   const { key, linkPath, sourcePath } = request;
+  if (!key.trim()) {
+    throw new Error('Set a frontmatter key in the plugin settings.');
+  }
   const sourceFolder = linkPath.includes('/') ? '' : parentPath(sourcePath);
   const targetPath = normalizePath(`${sourceFolder}/${linkPath}.md`);
 
@@ -75,11 +78,14 @@ function formatValue(app: App, { commaList, key, sourcePath, value, wikilinkFiel
     if (!trimmed || trimmed.startsWith('[[')) {
       return trimmed;
     }
-    // Use the resolved name when there is one; otherwise drop any folder, so a
-    // Note the cache has not indexed yet is not written as `[[folder/Note]]`.
-    const name = app.metadataCache.getFirstLinkpathDest(trimmed, sourcePath)?.basename
-      ?? trimmed.slice(trimmed.lastIndexOf('/') + 1);
-    return shouldWikilink ? `[[${name}]]` : name;
+    // Only a wikilink field holds note names. Anywhere else, `AC/DC`, a URL or a
+    // Date is just text.
+    if (!shouldWikilink) {
+      return trimmed;
+    }
+    // A slash is a folder only if it leads to a note. Otherwise keep it, rather
+    // Than cut the value down to its last segment.
+    return `[[${app.metadataCache.getFirstLinkpathDest(trimmed, sourcePath)?.basename ?? trimmed}]]`;
   }
 
   const items = splitOnCommas(value);
