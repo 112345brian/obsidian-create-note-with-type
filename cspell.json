@@ -10,8 +10,17 @@
   "words": [
     "commitlint",
     "dblclick",
+    "frontmatter",
+    "Linkpath",
+    "linktext",
     "obsidianmd",
-    "tsbuildinfo"
+    "offref",
+    "popout",
+    "showcontent",
+    "towncrier",
+    "tsbuildinfo",
+    "wikilink",
+    "wikilinks"
   ],
   "ignoreWords": [],
   "import": [],

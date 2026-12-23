@@ -10,7 +10,6 @@
     "build": "obsidian-dev-utils build",
     "build:clean": "obsidian-dev-utils build:clean",
     "build:compile": "obsidian-dev-utils build:compile",
-    "build:compile:svelte": "obsidian-dev-utils build:compile:svelte",
     "build:compile:typescript": "obsidian-dev-utils build:compile:typescript",
     "dev": "obsidian-dev-utils dev",
     "format": "obsidian-dev-utils format",
@@ -20,29 +19,28 @@
     "lint:md": "obsidian-dev-utils lint:md",
     "lint:md:fix": "obsidian-dev-utils lint:md:fix",
     "spellcheck": "obsidian-dev-utils spellcheck",
-    "version": "obsidian-dev-utils version"
+    "version": "obsidian-dev-utils version",
+    "test": "vitest run"
   },
   "devDependencies": {
     "@codemirror/language": "6.11.2",
-    "@codemirror/state": "6.5.0",
-    "@codemirror/view": "6.38.6",
+    "@codemirror/state": "6.7.6",
+    "@codemirror/view": "6.43.13",
     "@tsconfig/strictest": "latest",
     "@types/node": "25.0.3",
-    "@types/react": "latest",
-    "@types/react-dom": "latest",
+    "eslint-plugin-obsidianmd": "0.6.0",
     "jiti": "latest",
-    "moment": "2.29.4",
-    "obsidian": "^1.13.1",
+    "jsdom": "^29.1.1",
+    "obsidian": "^1.16.0",
     "obsidian-dev-utils": "^46.17.1",
     "obsidian-typings": "^5.22.0",
-    "react": "latest",
-    "react-dom": "latest",
-    "svelte": "latest"
+    "vitest": "^4.1.8"
   },
   "overrides": {
     "@antfu/utils": "9.2.0",
     "boolean": "npm:dry-uninstall",
     "dompurify": "3.0.1",
-    "type-fest": "latest"
+    "type-fest": "latest",
+    "eslint-plugin-obsidianmd": "0.6.0"
   }
 }

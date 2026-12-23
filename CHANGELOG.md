@@ -2,14 +2,13 @@
 
 <!-- towncrier release notes start -->
 
-## [0.2.1] - 2026-07-30
+## 0.2.1 - 2026-07-30
 
 ### Changed
 
 - Migrated settings UI to Obsidian's new declarative settings API (requires Obsidian 1.13.0+).
 
-
-## [0.2.0] - 2026-06-14
+## 0.2.0 - 2026-06-14
 
 ### Fixed
 
@@ -18,7 +17,7 @@
 - `findUnresolvedLinkElement` no longer writes `data-linktext` onto CodeMirror-owned DOM spans — the linktext is returned as a value instead of a side-effect mutation
 - Frontmatter wikilink values for path-prefixed links (e.g. `folder/Note`) now write the bare basename `[[Note]]` instead of `[[folder/Note]]` when the metadata cache hasn't indexed the new file yet
 
-## [0.1.0] - 2026-06-14
+## 0.1.0 - 2026-06-14
 
 ### Added
 

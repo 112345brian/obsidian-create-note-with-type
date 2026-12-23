@@ -1,0 +1,1 @@
+Heading, block and aliased links now create the right note; attachment links are ignored; an existing value is never overwritten; failures are reported; pop-out windows work; settings are saved as soon as they change.

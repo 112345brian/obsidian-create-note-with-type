@@ -1,11 +1,19 @@
 .note-type-creator-popover {
+  position: fixed;
+  z-index: var(--layer-popover);
+  // Off-screen until placed, so that it can be measured first.
+  top: -9999px;
+  left: -9999px;
   padding: 12px 14px;
   min-width: 220px;
   background: var(--background-primary);
   border: 1px solid var(--background-modifier-border);
   border-radius: 6px;
   box-shadow: var(--shadow-s);
+}
 
+.note-type-creator-popover,
+.note-type-creator-modal {
   .note-type-creator-body {
     display: flex;
     flex-direction: column;

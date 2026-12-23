@@ -6,27 +6,31 @@ compiled into `CHANGELOG.md` at release time by `towncrier build`.
 **Filename**: `+<short-slug>.<type>.md` — the leading `+` marks it as an
 orphan fragment (no issue number required). `<type>` is one of:
 
-- `added` — new capability
-- `changed` — behavior or UI change to something that already existed
-- `fixed` — bug fix
-- `removed` — capability or option that was removed
+- `feature` — new capability
+- `change` — a change to existing, user-visible behavior
+- `fix` — bug fix
+- `misc` — everything else worth mentioning (rename, refactor, config,
+  internal tooling)
 
 **Content**: one or two sentences, same voice as existing CHANGELOG.md
 entries — lead with what changed, not why (the "why" belongs in the commit
 message).
 
-Example: `changelog.d/+add-retry-logic.fixed.md`
-```
+Example: `changelog.d/+add-retry-logic.fix.md`
+
+```text
 API calls now retry with exponential backoff on 5xx responses instead of
 failing the whole batch on the first transient error.
 ```
 
 **Release recipe**:
-```
+
+```bash
 towncrier build --version X.Y.Z --yes   # compiles fragments into CHANGELOG.md, deletes them
 git add CHANGELOG.md changelog.d/
 git commit -m "Update changelog for vX.Y.Z"
-npm run version                          # bumps manifest.json, package.json, versions.json, commits, tags
+# bump manifest.json / package.json / versions.json to X.Y.Z
+git commit -am "Release vX.Y.Z"
 git push origin main --tags
 ```
 

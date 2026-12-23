@@ -8,7 +8,6 @@
     "importHelpers": true,
     "inlineSourceMap": true,
     "inlineSources": true,
-    "jsx": "react-jsx",
     "lib": [
       "DOM",
       "ES2024"
@@ -19,8 +18,7 @@
     "skipLibCheck": true,
     "target": "ES2024",
     "types": [
-      "node",
-      "svelte"
+      "node"
     ],
     "verbatimModuleSyntax": true
   },
@@ -28,9 +26,8 @@
     "./.markdownlint-cli2.mts",
     "./commitlint.config.ts",
     "./eslint.config.*ts",
+    "./vitest.config.ts",
     "./scripts/**/*.ts",
-    "./src/**/*.svelte",
-    "./src/**/*.ts",
-    "./src/**/*.tsx"
+    "./src/**/*.ts"
   ]
 }

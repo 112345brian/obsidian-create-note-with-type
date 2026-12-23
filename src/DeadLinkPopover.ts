@@ -1,6 +1,27 @@
-import type { App, EventRef, WorkspaceLeaf } from 'obsidian';
+import type {
+  App,
+  EventRef
+} from 'obsidian';
 
-import { normalizePath, TFile } from 'obsidian';
+import { EditorView } from '@codemirror/view';
+import {
+  FileView,
+  Notice
+} from 'obsidian';
+import { invokeAsyncSafely } from 'obsidian-dev-utils/Async';
+
+import { createNote } from './createNote.ts';
+import {
+  linkAt,
+  noteTarget
+} from './links.ts';
+
+// Delays (ms) before the popover appears and after the pointer leaves.
+const SHOW_DELAY_MS = 100;
+const HIDE_DELAY_MS = 300;
+// Distances (px) from the link and from the window edge.
+const ANCHOR_GAP = 6;
+const WINDOW_MARGIN = 8;
 
 interface UnresolvedLink {
   el: HTMLElement;
@@ -9,10 +30,8 @@ interface UnresolvedLink {
 
 export class DeadLinkPopoverManager {
   private currentPopover: HTMLElement | null = null;
-  private hideTimer: number | null = null;
-  private showTimer: number | null = null;
-  private hoveredLeaf: WorkspaceLeaf | null = null;
-  private leafListenerCleanups: (() => void)[] = [];
+  private hideTimer: null | number = null;
+  private showTimer: null | number = null;
   private workspaceEventRefs: EventRef[] = [];
 
   public constructor(
@@ -21,58 +40,113 @@ export class DeadLinkPopoverManager {
     private readonly getWikilinkFields: () => string,
     private readonly getCommaList: () => boolean
   ) {
-    this.app.workspace.onLayoutReady(() => { this.registerLeafTrackers(); });
     this.workspaceEventRefs.push(
-      this.app.workspace.on('layout-change', () => { this.registerLeafTrackers(); }),
       // Only dismiss when switching to another editor leaf, not sidebar panels
       this.app.workspace.on('active-leaf-change', (leaf) => {
-        if (leaf?.view?.getViewType() === 'markdown') this.dismissPopover();
+        if (leaf?.view.getViewType() === 'markdown') {
+          this.dismissPopover();
+        }
       })
     );
   }
 
-  public stop(): void {
-    this.dismissPopover();
-    for (const ref of this.workspaceEventRefs) this.app.workspace.offref(ref);
-    this.workspaceEventRefs = [];
-    for (const cleanup of this.leafListenerCleanups) cleanup();
-    this.leafListenerCleanups = [];
+  /** The field input, in the hover popover or the command's modal. */
+  public buildWidget(popover: HTMLElement, linktext: string, sourcePath: string, done: () => void): void {
+    const key = this.getFrontmatterKey();
+
+    const body = popover.createDiv({ cls: 'note-type-creator-body' });
+
+    body.createDiv({
+      cls: 'note-type-creator-title',
+      text: `Create "${noteTarget(linktext) ?? linktext}"`
+    });
+
+    const row = body.createDiv({ cls: 'note-type-creator-row' });
+    row.createSpan({ cls: 'note-type-creator-key', text: `${key}:` });
+
+    const input = row.createEl('input', {
+      attr: { placeholder: 'value…', type: 'text' },
+      cls: 'note-type-creator-input'
+    });
+
+    const hint = body.createDiv({
+      cls: 'note-type-creator-hint',
+      text: '↵ create  ·  Esc cancel'
+    });
+
+    window.setTimeout(() => {
+      input.focus();
+    }, 0);
+
+    let pendingFallback: null | string = null;
+
+    input.addEventListener('keydown', (e: KeyboardEvent) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        const value = input.value.trim();
+        if (value) {
+          pendingFallback = null;
+          this.submit(linktext, sourcePath, key, value);
+          done();
+          return;
+        }
+        const fallback = this.app.workspace.getActiveFile()?.basename ?? '';
+        if (!fallback) {
+          return;
+        }
+        if (pendingFallback === fallback) {
+          this.submit(linktext, sourcePath, key, fallback);
+          done();
+        } else {
+          pendingFallback = fallback;
+          hint.textContent = `↵ confirm "${fallback}"  ·  Esc cancel`;
+          hint.classList.add('note-type-creator-hint--confirm');
+        }
+      } else if (e.key === 'Escape') {
+        e.stopPropagation();
+        done();
+      } else {
+        pendingFallback = null;
+        hint.textContent = '↵ create  ·  Esc cancel';
+        hint.classList.remove('note-type-creator-hint--confirm');
+      }
+    });
   }
 
-  public onScroll(): void {
-    this.dismissPopover();
+  /** Whether a link points at a note that does not exist yet. */
+  public isCreatable(linktext: string, sourcePath: string): boolean {
+    const path = noteTarget(linktext);
+    return path !== null && !this.app.metadataCache.getFirstLinkpathDest(path, sourcePath);
   }
 
   public onMouseDown(e: MouseEvent): void {
-    if (!this.currentPopover) return;
-    if (e.target instanceof Node && this.currentPopover.contains(e.target)) return;
+    if (!this.currentPopover) {
+      return;
+    }
+    if (e.target && this.currentPopover.contains(e.target as Node)) {
+      return;
+    }
     this.dismissPopover();
   }
 
-  private registerLeafTrackers(): void {
-    for (const cleanup of this.leafListenerCleanups) cleanup();
-    this.leafListenerCleanups = [];
-
-    this.app.workspace.iterateAllLeaves((leaf) => {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const container = (leaf as any).containerEl as HTMLElement | undefined;
-      if (!container) return;
-
-      const onEnter = (): void => { this.hoveredLeaf = leaf; };
-      const onLeave = (): void => { if (this.hoveredLeaf === leaf) this.hoveredLeaf = null; };
-
-      container.addEventListener('mouseenter', onEnter);
-      container.addEventListener('mouseleave', onLeave);
-      this.leafListenerCleanups.push(() => {
-        container.removeEventListener('mouseenter', onEnter);
-        container.removeEventListener('mouseleave', onLeave);
-      });
-    });
+  public onMouseLeave(e: MouseEvent): void {
+    const target = e.relatedTarget;
+    if (
+      isElement(target) && (
+        target.closest('.note-type-creator-popover')
+        || target.closest('a.internal-link.is-unresolved')
+      )
+    ) {
+      return;
+    }
+    this.scheduleHide();
   }
 
   public onMouseOver(e: MouseEvent): void {
     const target = e.target;
-    if (!(target instanceof HTMLElement)) return;
+    if (!isElement(target)) {
+      return;
+    }
 
     if (target.closest('.note-type-creator-popover')) {
       this.cancelHide();
@@ -88,164 +162,31 @@ export class DeadLinkPopoverManager {
     this.cancelHide();
 
     const { el, linktext } = link;
-    if (this.currentPopover?.dataset['href'] === linktext) return;
+    if (this.currentPopover?.dataset['href'] === linktext) {
+      return;
+    }
 
-    const sourcePath = this.getSourcePath();
-    const anchorRect = el.getBoundingClientRect();
+    const sourcePath = this.getSourcePath(el);
+    if (!this.isCreatable(linktext, sourcePath)) {
+      return;
+    }
     this.cancelShow();
     this.showTimer = window.setTimeout(() => {
       this.showTimer = null;
-      this.showPopover(anchorRect, linktext, sourcePath);
-    }, 100);
+      this.showPopover(el, linktext, sourcePath);
+    }, SHOW_DELAY_MS);
   }
 
-  private findUnresolvedLinkElement(target: HTMLElement): UnresolvedLink | null {
-    // Reading view: <a class="internal-link is-unresolved">
-    const readingLink = target.closest('a.internal-link.is-unresolved');
-    if (readingLink instanceof HTMLElement) {
-      const linktext = readingLink.getAttribute('data-href') ?? readingLink.textContent ?? '';
-      return linktext ? { el: readingLink, linktext } : null;
-    }
-
-    // Live preview: <span class="cm-hmd-internal-link"> — no resolved/unresolved class,
-    // must check the metadata cache ourselves
-    const editorSpan = target.closest('.cm-hmd-internal-link');
-    if (editorSpan instanceof HTMLElement) {
-      // textContent includes the [[ ]] brackets and optional |alias suffix
-      let raw = editorSpan.textContent?.trim() ?? '';
-      raw = raw.replace(/^\[\[/, '').replace(/\]\]$/, '');
-      const linktext = raw.includes('|') ? raw.slice(0, raw.indexOf('|')) : raw;
-      if (!linktext) return null;
-      const resolved = this.app.metadataCache.getFirstLinkpathDest(linktext, this.getSourcePath());
-      if (resolved) return null;
-      return { el: editorSpan, linktext };
-    }
-
-    return null;
-  }
-
-  public onMouseLeave(e: MouseEvent): void {
-    const target = e.relatedTarget;
-    if (target instanceof HTMLElement && (
-      target.closest('.note-type-creator-popover') ||
-      target.closest('a.internal-link.is-unresolved')
-    )) return;
-    this.scheduleHide();
-  }
-
-  private showPopover(anchorRect: DOMRect, linktext: string, sourcePath: string): void {
+  public onScroll(): void {
     this.dismissPopover();
-
-    const popover = document.body.createDiv({ cls: 'note-type-creator-popover' });
-    popover.dataset['href'] = linktext;
-
-    popover.style.position = 'fixed';
-    popover.style.zIndex = '1000';
-    // Place off-screen first so we can measure before clamping
-    popover.style.top = '-9999px';
-    popover.style.left = '-9999px';
-
-    this.currentPopover = popover;
-    this.buildWidget(popover, linktext, sourcePath);
-
-    // Clamp to viewport after the element is in the DOM and measurable
-    const pw = popover.offsetWidth;
-    const ph = popover.offsetHeight;
-    const margin = 8;
-    const vw = window.innerWidth;
-    const vh = window.innerHeight;
-
-    let top = anchorRect.bottom + 6;
-    let left = anchorRect.left;
-
-    // Flip above the anchor if it would overflow the bottom
-    if (top + ph > vh - margin) {
-      top = anchorRect.top - ph - 6;
-    }
-    // Clamp right edge
-    if (left + pw > vw - margin) {
-      left = vw - pw - margin;
-    }
-    // Clamp left edge
-    if (left < margin) {
-      left = margin;
-    }
-    // Ensure top doesn't go above viewport
-    if (top < margin) {
-      top = margin;
-    }
-
-    popover.style.top = `${top}px`;
-    popover.style.left = `${left}px`;
-
-    popover.addEventListener('mouseleave', (e) => this.onMouseLeave(e));
   }
 
-  private buildWidget(popover: HTMLElement, linktext: string, sourcePath: string): void {
-    const key = this.getFrontmatterKey();
-
-    const body = popover.createDiv({ cls: 'note-type-creator-body' });
-
-    body.createEl('div', {
-      cls: 'note-type-creator-title',
-      text: `Create "${linktext}"`
-    });
-
-    const row = body.createDiv({ cls: 'note-type-creator-row' });
-    row.createEl('span', { cls: 'note-type-creator-key', text: `${key}:` });
-
-    const input = row.createEl('input', {
-      attr: { placeholder: 'value…', type: 'text' },
-      cls: 'note-type-creator-input'
-    });
-
-    const hint = body.createEl('div', {
-      cls: 'note-type-creator-hint',
-      text: '↵ create  ·  Esc cancel'
-    });
-
-    window.setTimeout(() => input.focus(), 0);
-
-    let pendingFallback: string | null = null;
-
-    input.addEventListener('keydown', (e: KeyboardEvent) => {
-      if (e.key === 'Enter') {
-        e.preventDefault();
-        const value = input.value.trim();
-        if (value) {
-          pendingFallback = null;
-          void this.createNote(linktext, sourcePath, key, value);
-          this.dismissPopover();
-          return;
-        }
-        const fallback = this.app.workspace.getActiveFile()?.basename ?? '';
-        if (!fallback) return;
-        if (pendingFallback === fallback) {
-          void this.createNote(linktext, sourcePath, key, fallback);
-          this.dismissPopover();
-        } else {
-          pendingFallback = fallback;
-          hint.textContent = `↵ confirm "${fallback}"  ·  Esc cancel`;
-          hint.classList.add('note-type-creator-hint--confirm');
-        }
-      } else if (e.key === 'Escape') {
-        e.stopPropagation();
-        this.dismissPopover();
-      } else {
-        pendingFallback = null;
-        hint.textContent = '↵ create  ·  Esc cancel';
-        hint.classList.remove('note-type-creator-hint--confirm');
-      }
-    });
-  }
-
-  private scheduleHide(): void {
-    this.cancelShow();
-    if (this.hideTimer !== null) return;
-    this.hideTimer = window.setTimeout(() => {
-      this.hideTimer = null;
-      this.dismissPopover();
-    }, 300);
+  public stop(): void {
+    this.dismissPopover();
+    for (const ref of this.workspaceEventRefs) {
+      this.app.workspace.offref(ref);
+    }
+    this.workspaceEventRefs = [];
   }
 
   private cancelHide(): void {
@@ -269,66 +210,131 @@ export class DeadLinkPopoverManager {
     this.currentPopover = null;
   }
 
-  private getSourcePath(): string {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const file = (this.hoveredLeaf?.view as any)?.file;
-    if (file) return file.path as string;
-    return this.app.workspace.getActiveFile()?.path ?? '';
+  private findUnresolvedLinkElement(target: HTMLElement): null | UnresolvedLink {
+    // Reading view: <a class="internal-link is-unresolved">
+    const readingLink = target.closest('a.internal-link.is-unresolved');
+    if (isElement(readingLink)) {
+      const linktext = readingLink.getAttribute('data-href') ?? readingLink.textContent;
+      return linktext ? { el: readingLink, linktext } : null;
+    }
+
+    // Live preview: <span class="cm-hmd-internal-link"> — no resolved/unresolved class,
+    // Must check the metadata cache ourselves
+    const editorSpan = target.closest('.cm-hmd-internal-link');
+    if (isElement(editorSpan)) {
+      const linktext = this.readEditorLink(editorSpan);
+      return linktext ? { el: editorSpan, linktext } : null;
+    }
+
+    return null;
   }
 
-  private async createNote(linktext: string, sourcePath: string, key: string, value: string): Promise<void> {
-    let targetPath: string;
-    if (linktext.includes('/')) {
-      targetPath = normalizePath(`${linktext}.md`);
-    } else {
-      const sourceFolder = sourcePath.includes('/')
-        ? sourcePath.substring(0, sourcePath.lastIndexOf('/'))
-        : '';
-      targetPath = normalizePath(sourceFolder ? `${sourceFolder}/${linktext}.md` : `${linktext}.md`);
+  private getSourcePath(el: HTMLElement): string {
+    let path: string | undefined;
+    this.app.workspace.iterateAllLeaves((leaf) => {
+      if (leaf.view instanceof FileView && leaf.view.containerEl.contains(el)) {
+        path = leaf.view.file?.path;
+      }
+    });
+    return path ?? this.app.workspace.getActiveFile()?.path ?? '';
+  }
+
+  /**
+   * CodeMirror splits a link over several spans, so read it from the text: the
+   * hovered span may be only the alias.
+   */
+  private readEditorLink(span: HTMLElement): null | string {
+    const editorView = EditorView.findFromDOM(span);
+    if (!editorView) {
+      return null;
+    }
+    const position = editorView.posAtDOM(span);
+    const line = editorView.state.doc.lineAt(position);
+    return linkAt(line.text, position - line.from);
+  }
+
+  private scheduleHide(): void {
+    this.cancelShow();
+    if (this.hideTimer !== null) {
+      return;
+    }
+    this.hideTimer = window.setTimeout(() => {
+      this.hideTimer = null;
+      this.dismissPopover();
+    }, HIDE_DELAY_MS);
+  }
+
+  private showPopover(anchor: HTMLElement, linktext: string, sourcePath: string): void {
+    this.dismissPopover();
+
+    // In a pop-out window these are not the main window's.
+    const doc = anchor.ownerDocument;
+    const win = doc.defaultView ?? window;
+    const popover = doc.body.createDiv({ cls: 'note-type-creator-popover' });
+    popover.dataset['href'] = linktext;
+
+    this.currentPopover = popover;
+    this.buildWidget(popover, linktext, sourcePath, () => {
+      this.dismissPopover();
+    });
+
+    // Clamp to viewport after the element is in the DOM and measurable
+    const anchorRect = anchor.getBoundingClientRect();
+    const pw = popover.offsetWidth;
+    const ph = popover.offsetHeight;
+    const vw = win.innerWidth;
+    const vh = win.innerHeight;
+
+    let top = anchorRect.bottom + ANCHOR_GAP;
+    let left = anchorRect.left;
+
+    // Flip above the anchor if it would overflow the bottom
+    if (top + ph > vh - WINDOW_MARGIN) {
+      top = anchorRect.top - ph - ANCHOR_GAP;
+    }
+    // Clamp right edge
+    if (left + pw > vw - WINDOW_MARGIN) {
+      left = vw - pw - WINDOW_MARGIN;
+    }
+    // Clamp left edge
+    if (left < WINDOW_MARGIN) {
+      left = WINDOW_MARGIN;
+    }
+    // Ensure top doesn't go above viewport
+    if (top < WINDOW_MARGIN) {
+      top = WINDOW_MARGIN;
     }
 
-    const folderPath = targetPath.substring(0, targetPath.lastIndexOf('/'));
-    if (folderPath && !this.app.vault.getAbstractFileByPath(folderPath)) {
-      await this.app.vault.createFolder(folderPath);
+    popover.setCssStyles({ left: `${String(left)}px`, top: `${String(top)}px` });
+
+    popover.addEventListener('mouseleave', (e) => {
+      this.onMouseLeave(e);
+    });
+  }
+
+  private submit(linktext: string, sourcePath: string, key: string, value: string): void {
+    const linkPath = noteTarget(linktext);
+    if (linkPath === null) {
+      return;
     }
-
-    let file: TFile;
-    try {
-      file = await this.app.vault.create(targetPath, '');
-    } catch {
-      const existing = this.app.vault.getAbstractFileByPath(targetPath);
-      if (!(existing instanceof TFile)) return;
-      file = existing;
-    }
-
-    await this.app.fileManager.processFrontMatter(file, (fm) => {
-      const wikilinkFields = this.getWikilinkFields()
-        .split(',')
-        .map((f) => f.trim())
-        .filter(Boolean);
-      const shouldWikilink = wikilinkFields.includes(key);
-
-      const formatOne = (raw: string): string => {
-        const trimmed = raw.trim();
-        if (!trimmed) return '';
-        const existing = this.app.metadataCache.getFirstLinkpathDest(trimmed, sourcePath);
-        // Use resolved basename when available; otherwise strip any path prefix so we
-        // don't write [[folder/Note]] when the cache hasn't indexed the new file yet
-        const name = existing
-          ? existing.basename
-          : trimmed.includes('/') ? trimmed.split('/').pop()! : trimmed;
-        return shouldWikilink && !name.startsWith('[[') ? `[[${name}]]` : name;
-      };
-
-      if (this.getCommaList() && /(?<!\\),/.test(value)) {
-        const items = value
-          .split(/(?<!\\),/)
-          .map((item) => formatOne(item.replace(/\\,/g, ',')))
-          .filter(Boolean);
-        fm[key] = items;
-      } else {
-        fm[key] = formatOne(value.replace(/\\,/g, ','));
+    invokeAsyncSafely(async () => {
+      try {
+        await createNote(this.app, {
+          commaList: this.getCommaList(),
+          key,
+          linkPath,
+          sourcePath,
+          value,
+          wikilinkFields: this.getWikilinkFields()
+        });
+      } catch (error) {
+        console.error(`Note Type Creator: could not create "${linkPath}"`, error);
+        new Notice(`Note Type Creator: could not create "${linkPath}". ${error instanceof Error ? error.message : String(error)}`);
       }
     });
   }
+}
+
+function isElement(target: EventTarget | null): target is HTMLElement {
+  return !!target && 'instanceOf' in target && (target as Node).instanceOf(HTMLElement);
 }

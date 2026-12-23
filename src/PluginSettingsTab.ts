@@ -23,16 +23,15 @@ export class PluginSettingsTab extends PluginSettingsTabBase<PluginTypes> {
       },
       {
         control: { key: 'commaList', type: 'toggle' as const },
-        desc: 'When enabled, commas in the input create a YAML list. Each item is title-cased and wrapped as a [[wikilink]] if the field is in the wikilink list.',
+        desc: 'When enabled, commas in the input create a YAML list. Each item is wrapped as a [[wikilink]] if the field is in the wikilink list.',
         name: 'Comma-separated list'
       }
     ];
   }
 
   public override async setControlValue(key: string, value: unknown): Promise<void> {
-    await this.plugin.settingsManager.setProperty(
-      key as keyof PluginTypes['pluginSettings'],
-      value as PluginTypes['pluginSettings'][keyof PluginTypes['pluginSettings']]
-    );
+    await this.plugin.settingsManager.editAndSave((settings) => {
+      Object.assign(settings, { [key]: value });
+    });
   }
 }

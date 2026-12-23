@@ -7,9 +7,11 @@ Hover over an unresolved `[[wikilink]]` to instantly create the note with a fron
 
 ## How it works
 
-1. Hover over a dead link in Reading view or Live Preview. After a brief delay a small popover appears.
+1. Hover over a dead link in Reading view or Live Preview. After a brief delay a small popover appears. On a phone, or from the keyboard, put the cursor in the link and run **Create typed note from link under cursor**.
 2. Type the value for the configured frontmatter key (e.g. `type: person`).
-3. Press **↵** to create the note. The note is created in the same folder as the source file and its frontmatter is written immediately.
+3. Press **↵** to create the note. It is created in the same folder as the source file (or at the path written in the link) and the field is added to its frontmatter. On Obsidian 1.16 or later the new note starts from your default template; the value you type replaces the template's value for that key.
+
+`[[Note#Heading]]` and `[[Note^block]]` create `Note`. Links to images, PDFs and other attachments are ignored. A field that already has a value in an existing note is never overwritten.
 
 If you press **↵** without entering a value, the popover shows a confirmation prompt using the active file's basename as the value. Press **↵** again to confirm or **Esc** to cancel.
 
@@ -18,10 +20,10 @@ Press **Esc** at any time, click outside the popover, or scroll to dismiss it wi
 ## Settings
 
 | Setting | Default | Description |
-|---------|---------|-------------|
+| --- | --- | --- |
 | **Frontmatter key** | `type` | The frontmatter key written to the new note. |
-| **Wikilink fields** | *(empty)* | Comma-separated list of keys whose values should be wrapped in `[[...]]`. |
-| **Comma list** | off | When enabled, comma-separated input is written as a YAML list. |
+| **Wikilink fields** | `up` | Comma-separated list of keys whose values should be wrapped in `[[...]]`. |
+| **Comma list** | on | When enabled, comma-separated input is written as a YAML list. |
 
 ## Installation
 
@@ -46,8 +48,6 @@ Debug messages are hidden by default. To show them, run in the DevTools Console:
 ```js
 window.DEBUG.enable('create-note-with-type');
 ```
-
-See the [obsidian-dev-utils debugging docs](https://github.com/mnaoumov/obsidian-dev-utils/blob/main/docs/debugging.md) for more.
 
 ## License
 
