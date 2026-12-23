@@ -8,7 +8,7 @@ import {
   FileView,
   Notice
 } from 'obsidian';
-import { invokeAsyncSafely } from 'obsidian-dev-utils/Async';
+import { invokeAsyncSafely } from 'obsidian-dev-utils/async';
 
 import { createNote } from './createNote.ts';
 import {
@@ -22,6 +22,14 @@ const HIDE_DELAY_MS = 300;
 // Distances (px) from the link and from the window edge.
 const ANCHOR_GAP = 6;
 const WINDOW_MARGIN = 8;
+
+/**
+ * `Node.instanceOf` without its deprecation marker: a plain `instanceof` works
+ * across windows only from Obsidian 1.16.0, and `minAppVersion` is lower.
+ */
+interface CrossWindowNode {
+  instanceOf: (type: typeof HTMLElement) => boolean;
+}
 
 interface UnresolvedLink {
   el: HTMLElement;
@@ -214,7 +222,7 @@ export class DeadLinkPopoverManager {
     // Reading view: <a class="internal-link is-unresolved">
     const readingLink = target.closest('a.internal-link.is-unresolved');
     if (isElement(readingLink)) {
-      const linktext = readingLink.getAttribute('data-href') ?? readingLink.textContent;
+      const linktext = readingLink.dataset['href'] ?? readingLink.textContent;
       return linktext ? { el: readingLink, linktext } : null;
     }
 
@@ -336,5 +344,9 @@ export class DeadLinkPopoverManager {
 }
 
 function isElement(target: EventTarget | null): target is HTMLElement {
-  return !!target && 'instanceOf' in target && (target as Node).instanceOf(HTMLElement);
+  if (!target || !('instanceOf' in target)) {
+    return false;
+  }
+  const node: CrossWindowNode = target as Node;
+  return node.instanceOf(HTMLElement);
 }

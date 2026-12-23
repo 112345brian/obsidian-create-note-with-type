@@ -39,7 +39,7 @@ const WIKILINK = /\[\[(?<inner>[^[\]]+)\]\]/g;
 export function linkAt(line: string, offset: number): null | string {
   for (const match of line.matchAll(WIKILINK)) {
     if (offset >= match.index && offset <= match.index + match[0].length) {
-      const [target = ''] = (match.groups?.['inner'] ?? '').split('|');
+      const [target = ''] = (match.groups?.['inner'] ?? '').split('|', 1);
       // In a table the alias separator is written `\|`.
       return target.replace(/\\$/, '') || null;
     }

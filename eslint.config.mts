@@ -1,23 +1,9 @@
 import type { Linter } from 'eslint';
 
-import { obsidianDevUtilsConfigs } from 'obsidian-dev-utils/ScriptUtils/ESLint/eslint.config';
+import { configs } from './scripts/eslint-config.ts';
 
-/**
- * This version of obsidian-dev-utils re-scopes every obsidianmd config except
- * the `package.json` one onto the TypeScript sources. obsidianmd 0.6.0 ships
- * `manifest.json` and `LICENSE` configs too, which would make ESLint read the
- * sources as plain text and report nothing, so drop them until
- * obsidian-dev-utils is upgraded.
- */
-function isMisScopedManifestConfig(config: Linter.Config): boolean {
-  const parserOptions = config.languageOptions?.['parserOptions'] as Record<string, unknown> | undefined;
-  const isUntyped = parserOptions?.['projectService'] === false;
-  const isNonJsLanguage = config.language === 'json/json' || config.language === 'obsidianmd/plain-text';
-  return (isUntyped || isNonJsLanguage) && !JSON.stringify(config.files ?? []).includes('package.json');
-}
-
-const configs: Linter.Config[] = [
-  ...obsidianDevUtilsConfigs.filter((config) => !isMisScopedManifestConfig(config)),
+const pluginConfigs: Linter.Config[] = [
+  ...configs,
   {
     rules: {
       'obsidianmd/ui/sentence-case': [
@@ -41,10 +27,29 @@ const configs: Linter.Config[] = [
       'no-magic-numbers': 'off',
       'no-nested-ternary': 'off',
       'no-restricted-syntax': 'off',
-      'no-shadow': 'off'
+      'no-shadow': 'off',
+      'obsidian-dev-utils/prefer-noop-async': 'off',
+      'obsidian-dev-utils/readonly-params-options-result-members': 'off',
+      'obsidian-dev-utils/require-component-suffix': 'off',
+      'obsidianmd/prefer-active-doc': 'off',
+      'obsidianmd/prefer-create-el': 'off',
+      'unicorn/dom-node-dataset': 'off',
+      'unicorn/no-nested-ternary': 'off',
+      'unicorn/no-top-level-side-effects': 'off',
+      'unicorn/no-undeclared-class-members': 'off',
+      'unicorn/prefer-dom-node-replace-children': 'off',
+      'unicorn/prefer-string-raw': 'off',
+      'unicorn/prefer-structured-clone': 'off',
+      'unicorn/require-array-join-separator': 'off'
+    }
+  },
+  {
+    // Config and script files run in Node and legitimately import Node builtins.
+    files: ['vitest.config.ts', 'scripts/**/*.ts'],
+    rules: {
+      'import-x/no-nodejs-modules': 'off'
     }
   }
 ];
 
-// eslint-disable-next-line import-x/no-default-export -- ESLint infrastructure requires a default export.
-export default configs;
+export default pluginConfigs;

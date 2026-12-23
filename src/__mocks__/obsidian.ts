@@ -48,6 +48,14 @@ interface ElementInfo {
 }
 
 export class Component {
+  public _children: Component[] = [];
+  public _loaded = false;
+  public load(): void {
+    this._loaded = true;
+    this.onload();
+  }
+
+  public onload(): void {}
   public register(): void {}
   public registerEvent(): void {}
 }
@@ -103,7 +111,7 @@ export function installDomExtensions(win: typeof globalThis & Window): void {
   });
 }
 export function normalizePath(path: string): string {
-  return path.replace(/[\\/]+/g, '/').replace(/^\/+|\/+$/g, '') || '/';
+  return path.replaceAll(/[\\/]+/g, '/').replaceAll(/^\/+|\/+$/g, '') || '/';
 }
 
 export function parseLinktext(linktext: string): { path: string; subpath: string } {

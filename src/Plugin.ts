@@ -3,40 +3,49 @@ import type {
   MarkdownFileInfo,
   MarkdownView
 } from 'obsidian';
+import type { ReadonlyDeep } from 'type-fest';
 
-import { PluginBase } from 'obsidian-dev-utils/obsidian/Plugin/PluginBase';
+import { PluginSettingsTabComponent } from 'obsidian-dev-utils/obsidian/components/plugin-settings-tab-component';
+import { PluginBase } from 'obsidian-dev-utils/obsidian/plugin/plugin';
 
-import type { PluginTypes } from './PluginTypes.ts';
+import type { PluginSettings } from './PluginSettings.ts';
 
 import { CreateNoteModal } from './CreateNoteModal.ts';
 import { DeadLinkPopoverManager } from './DeadLinkPopover.ts';
 import { linkAt } from './links.ts';
-import { PluginSettingsManager } from './PluginSettingsManager.ts';
+import { PluginSettingsComponent } from './PluginSettingsComponent.ts';
 import { PluginSettingsTab } from './PluginSettingsTab.ts';
 
-export class Plugin extends PluginBase<PluginTypes> {
+export class Plugin extends PluginBase {
+  public get noteSettings(): ReadonlyDeep<PluginSettings> {
+    return this.settingsComponent.settings;
+  }
+
   private deadLinkPopover?: DeadLinkPopoverManager;
   private readonly listeningDocuments = new WeakSet<Document>();
-
-  protected override createSettingsManager(): PluginSettingsManager {
-    return new PluginSettingsManager(this);
-  }
-
-  protected override createSettingsTab(): PluginSettingsTab {
-    return new PluginSettingsTab(this);
-  }
+  // eslint-disable-next-line no-restricted-syntax -- Set in onloadImpl, before anything can read it.
+  private settingsComponent!: PluginSettingsComponent;
 
   protected override async onloadImpl(): Promise<void> {
     await super.onloadImpl();
+    this.settingsComponent = this.addChild(new PluginSettingsComponent(this));
+    // Rejects on a data.json that cannot be read, so that the plugin fails to load
+    // Rather than run on the defaults and save them over it. `whenLoadedFromFile`
+    // Would never settle.
+    await this.settingsComponent.loadWithPromises();
+    this.addChild(new PluginSettingsTabComponent({ plugin: this, pluginSettingsTab: new PluginSettingsTab(this, this.settingsComponent) }));
 
     const popover = new DeadLinkPopoverManager(
       this.app,
-      () => this.settings.frontmatterKey,
-      () => this.settings.wikilinkFields,
-      () => this.settings.commaList
+      () => this.noteSettings.frontmatterKey,
+      () => this.noteSettings.wikilinkFields,
+      () => this.noteSettings.commaList
     );
 
     this.deadLinkPopover = popover;
+    this.register(() => {
+      popover.stop();
+    });
 
     this.listenTo(this.app.workspace.containerEl.ownerDocument);
     this.registerEvent(this.app.workspace.on('window-open', (workspaceWindow) => {
@@ -65,11 +74,6 @@ export class Plugin extends PluginBase<PluginTypes> {
       id: 'create-typed-note',
       name: 'Create typed note from link under cursor'
     });
-  }
-
-  protected override async onunloadImpl(): Promise<void> {
-    await super.onunloadImpl();
-    this.deadLinkPopover?.stop();
   }
 
   private listenTo(doc: Document): void {

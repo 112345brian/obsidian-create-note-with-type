@@ -1,8 +1,6 @@
-// eslint-disable-next-line import-x/no-nodejs-modules -- Test configuration runs in Node.
 import { resolve } from 'node:path';
 import { defineConfig } from 'vitest/config';
 
-// eslint-disable-next-line import-x/no-default-export -- Vitest requires a default export.
 export default defineConfig({
   resolve: {
     alias: {

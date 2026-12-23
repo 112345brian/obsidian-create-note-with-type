@@ -9,10 +9,27 @@ import {
 import { Plugin } from './Plugin.ts';
 import { PluginSettings } from './PluginSettings.ts';
 
-vi.mock('obsidian-dev-utils/obsidian/Plugin/PluginBase', () => ({
+const cleanups: (() => void)[] = [];
+
+// The settings component and tab are covered by PluginSettingsTab.test.ts.
+vi.mock('obsidian-dev-utils/obsidian/components/plugin-settings-tab-component', () => ({
+  PluginSettingsTabComponent: class {}
+}));
+vi.mock('./PluginSettingsComponent.ts', () => ({ PluginSettingsComponent: class {} }));
+vi.mock('./PluginSettingsTab.ts', () => ({ PluginSettingsTab: class {} }));
+
+vi.mock('obsidian-dev-utils/obsidian/plugin/plugin', () => ({
   PluginBase: class {
+    public addChild(): unknown {
+      return { loadWithPromises: (): null => null, settings: new PluginSettings() };
+    }
+
     public addCommand(command: unknown): void {
       (this as unknown as { commands: unknown[] }).commands.push(command);
+    }
+
+    public register(cleanup: () => void): void {
+      cleanups.push(cleanup);
     }
 
     public registerDomEvent(doc: Document, type: string): void {
@@ -21,7 +38,6 @@ vi.mock('obsidian-dev-utils/obsidian/Plugin/PluginBase', () => ({
 
     public registerEvent(): void {}
     protected async onloadImpl(): Promise<void> {}
-    protected async onunloadImpl(): Promise<void> {}
   }
 }));
 
@@ -33,6 +49,7 @@ const handlers = new Map<string, (arg: unknown) => void>();
 let plugin: { commands: Command[]; listened: [Document, string][] };
 
 beforeEach(async () => {
+  cleanups.length = 0;
   document.body.innerHTML = '';
   const app = {
     metadataCache: { getFirstLinkpathDest: (path: string) => path === 'Old' ? {} : null },
@@ -46,7 +63,7 @@ beforeEach(async () => {
     }
   };
   const instance = new (Plugin as unknown as new () => Record<string, unknown>)();
-  Object.assign(instance, { app, commands: [], listened: [], settings: new PluginSettings() });
+  Object.assign(instance, { app, commands: [], listened: [] });
   await (instance as unknown as { onloadImpl: () => Promise<void> }).onloadImpl();
   plugin = instance as unknown as typeof plugin;
 });
@@ -55,6 +72,17 @@ function run(line: string, ch: number, checking: boolean): boolean {
   const editor = { getCursor: () => ({ ch, line: 0 }), getLine: () => line };
   return plugin.commands[0]!.editorCheckCallback(checking, editor, { file: { path: 'Note.md' } });
 }
+
+describe('unload', () => {
+  it('stops the popover', () => {
+    const offref = vi.fn();
+    Object.assign((plugin as unknown as { app: { workspace: object } }).app.workspace, { offref });
+    for (const cleanup of cleanups.splice(0)) {
+      cleanup();
+    }
+    expect(offref).toHaveBeenCalled();
+  });
+});
 
 describe('pop-out windows', () => {
   it('listens in each new window', () => {

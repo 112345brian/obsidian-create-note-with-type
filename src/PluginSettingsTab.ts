@@ -1,12 +1,23 @@
-import type { SettingDefinitionItem } from 'obsidian';
+import type {
+  Plugin,
+  SettingDefinitionItem
+} from 'obsidian';
 
-import { PluginSettingsTabBase } from 'obsidian-dev-utils/obsidian/Plugin/PluginSettingsTabBase';
+import { PluginSettingsTabBase } from 'obsidian-dev-utils/obsidian/plugin/plugin-settings-tab';
 
-import type { PluginTypes } from './PluginTypes.ts';
+import type { PluginSettings } from './PluginSettings.ts';
+import type { PluginSettingsComponent } from './PluginSettingsComponent.ts';
 
-export class PluginSettingsTab extends PluginSettingsTabBase<PluginTypes> {
+export class PluginSettingsTab extends PluginSettingsTabBase<PluginSettings> {
+  private readonly settingsComponent: PluginSettingsComponent;
+
+  public constructor(plugin: Plugin, settingsComponent: PluginSettingsComponent) {
+    super({ plugin, pluginSettingsComponent: settingsComponent });
+    this.settingsComponent = settingsComponent;
+  }
+
   public override getControlValue(key: string): unknown {
-    return (this.plugin.settings as unknown as Record<string, unknown>)[key];
+    return this.settingsComponent.settings[key as keyof PluginSettings];
   }
 
   public override getSettingDefinitions(): SettingDefinitionItem[] {
@@ -30,7 +41,7 @@ export class PluginSettingsTab extends PluginSettingsTabBase<PluginTypes> {
   }
 
   public override async setControlValue(key: string, value: unknown): Promise<void> {
-    await this.plugin.settingsManager.editAndSave((settings) => {
+    await this.settingsComponent.editAndSave((settings) => {
       Object.assign(settings, { [key]: value });
     });
   }

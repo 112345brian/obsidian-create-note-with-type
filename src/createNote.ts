@@ -90,7 +90,7 @@ function formatValue(app: App, { commaList, key, sourcePath, value, wikilinkFiel
 
   const items = splitOnCommas(value);
   if (commaList && items.length > 1) {
-    return items.map(formatOne).filter(Boolean);
+    return items.map((item) => formatOne(item)).filter(Boolean);
   }
   return formatOne(items.join(','));
 }
@@ -110,7 +110,7 @@ function splitOnCommas(value: string): string[] {
     if (token === ',') {
       items.push('');
     } else {
-      items.push(`${items.pop() ?? ''}${token === '\\,' ? ',' : token}`);
+      items.push(`${items.pop() ?? ''}${token === String.raw`\,` ? ',' : token}`);
     }
   }
   return items;

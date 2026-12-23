@@ -7,19 +7,19 @@
   "author": "112345brian",
   "type": "module",
   "scripts": {
-    "build": "obsidian-dev-utils build",
-    "build:clean": "obsidian-dev-utils build:clean",
-    "build:compile": "obsidian-dev-utils build:compile",
-    "build:compile:typescript": "obsidian-dev-utils build:compile:typescript",
-    "dev": "obsidian-dev-utils dev",
-    "format": "obsidian-dev-utils format",
-    "format:check": "obsidian-dev-utils format:check",
-    "lint": "obsidian-dev-utils lint",
-    "lint:fix": "obsidian-dev-utils lint:fix",
-    "lint:md": "obsidian-dev-utils lint:md",
-    "lint:md:fix": "obsidian-dev-utils lint:md:fix",
-    "spellcheck": "obsidian-dev-utils spellcheck",
-    "version": "obsidian-dev-utils version",
+    "build": "jiti scripts/build.ts",
+    "build:clean": "jiti scripts/build-clean.ts",
+    "build:compile": "jiti scripts/build-compile.ts",
+    "build:compile:typescript": "jiti scripts/build-compile-typescript.ts",
+    "dev": "jiti scripts/dev.ts",
+    "format": "jiti scripts/format.ts",
+    "format:check": "jiti scripts/format-check.ts",
+    "lint": "jiti scripts/lint.ts",
+    "lint:fix": "jiti scripts/lint-fix.ts",
+    "lint:md": "jiti scripts/lint-md.ts",
+    "lint:md:fix": "jiti scripts/lint-md-fix.ts",
+    "spellcheck": "jiti scripts/spellcheck.ts",
+    "version": "jiti scripts/version.ts",
     "test": "vitest run"
   },
   "devDependencies": {
@@ -32,15 +32,15 @@
     "jiti": "latest",
     "jsdom": "^29.1.1",
     "obsidian": "^1.16.0",
-    "obsidian-dev-utils": "^46.17.1",
+    "obsidian-dev-utils": "107.5.1",
     "obsidian-typings": "^5.22.0",
-    "vitest": "^4.1.8"
+    "vitest": "^4.1.8",
+    "obsidian-integration-testing": "^17.10.0"
   },
   "overrides": {
     "@antfu/utils": "9.2.0",
     "boolean": "npm:dry-uninstall",
     "dompurify": "3.0.1",
-    "type-fest": "latest",
-    "eslint-plugin-obsidianmd": "0.6.0"
+    "type-fest": "latest"
   }
 }
