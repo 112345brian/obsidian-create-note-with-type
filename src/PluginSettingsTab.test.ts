@@ -1,4 +1,5 @@
 import {
+  beforeEach,
   describe,
   expect,
   it,
@@ -7,6 +8,7 @@ import {
 
 import type { Plugin } from './Plugin.ts';
 
+import { notices } from './__mocks__/obsidian.ts';
 import { PluginSettingsComponent } from './PluginSettingsComponent.ts';
 import { PluginSettingsTab } from './PluginSettingsTab.ts';
 
@@ -19,6 +21,7 @@ Object.assign(window, { app: {} });
 
 interface Disk {
   data: unknown;
+  exists: boolean;
   failures: { load: number; save: number };
   writes: number;
 }
@@ -27,14 +30,18 @@ function copy(value: unknown): unknown {
   return value === undefined ? value : JSON.parse(JSON.stringify(value));
 }
 
-/** The real dev-utils settings code over an in-memory data.json. */
-async function loadSettings(initial: unknown = null, loadFailures = 0) {
-  const disk: Disk = { data: initial, failures: { load: loadFailures, save: 0 }, writes: 0 };
+/**
+ * The real dev-utils settings code over an in-memory data.json. As in Obsidian,
+ * `disk.data` is `null` when there is no file and `undefined` when the file is
+ * there but cannot be parsed.
+ */
+async function loadSettings(initial: unknown, exists = initial !== null, loadFailures = 0) {
+  const disk: Disk = { data: initial, exists, failures: { load: loadFailures, save: 0 }, writes: 0 };
   let onExternalChange: () => Promise<void> = () => Promise.resolve();
   const fake = {
-    app: {},
+    app: { vault: { adapter: { exists: (): Promise<boolean> => Promise.resolve(disk.exists) } } },
     loadData: (): Promise<unknown> => disk.failures.load-- > 0 ? Promise.reject(new SyntaxError('corrupt')) : Promise.resolve(copy(disk.data)),
-    manifest: { id: 'create-note-with-type' },
+    manifest: { dir: 'plugins/create-note-with-type', id: 'create-note-with-type' },
     on: (name: string, callback: () => Promise<void>): unknown => {
       if (name === 'externalSettingsChange') {
         onExternalChange = callback;
@@ -47,6 +54,7 @@ async function loadSettings(initial: unknown = null, loadFailures = 0) {
       }
       disk.writes++;
       disk.data = copy(data);
+      disk.exists = true;
       return Promise.resolve();
     }
   } as unknown as Plugin;
@@ -55,6 +63,7 @@ async function loadSettings(initial: unknown = null, loadFailures = 0) {
   await component.loadWithPromises();
   const tab = new PluginSettingsTab(fake, component);
   return {
+    component,
     disk,
     get: (key: string): unknown => tab.getControlValue(key),
     reload: (): Promise<void> => onExternalChange(),
@@ -117,7 +126,7 @@ describe('settings', () => {
   });
 
   it('fails to load a corrupt data.json and writes nothing', async () => {
-    const result = loadSettings({ frontmatterKey: 'kind' }, 1);
+    const result = loadSettings({ frontmatterKey: 'kind' }, true, 1);
     await expect(result).rejects.toThrow('corrupt');
   });
 
@@ -142,5 +151,63 @@ describe('settings', () => {
     disk.data = { ...DEFAULTS, frontmatterKey: 'synced' };
     await reload();
     expect(get('frontmatterKey')).toBe('synced');
+  });
+});
+
+/** What Obsidian's `loadData` resolves with when data.json is bad or half-synced. */
+describe.each([
+  ['unparsable (undefined)', undefined],
+  ['a literal null', null],
+  ['a number', 5],
+  ['a string', 'x'],
+  ['an array', []]
+])('a data.json that is %s', (_label, bad) => {
+  beforeEach(() => {
+    notices.length = 0;
+  });
+
+  // Not a `loadSettings` default argument, which would replace an explicit `undefined`.
+  const loadBad = () => loadSettings(bad, true);
+
+  it('at startup is not written over, and the user is told once', async () => {
+    const { disk, set } = await loadBad();
+    expect(disk.writes).toBe(0);
+    await set('commaList', false);
+    expect(disk.writes).toBe(0);
+    expect(disk.data).toStrictEqual(bad);
+    expect(notices).toHaveLength(1);
+  });
+
+  it('after an external change keeps the live settings', async () => {
+    const { disk, get, reload, set } = await loadSettings({ ...DEFAULTS, frontmatterKey: 'kind' });
+    disk.data = bad;
+    await reload();
+    expect(get('frontmatterKey')).toBe('kind');
+    await set('commaList', false);
+    expect(disk.data).toStrictEqual(bad);
+    expect(disk.writes).toBe(0);
+    expect(notices).toHaveLength(1);
+  });
+
+  it('is followed again once it loads', async () => {
+    const { disk, get, reload, set } = await loadSettings(DEFAULTS);
+    disk.data = bad;
+    await reload();
+    disk.data = { ...DEFAULTS, frontmatterKey: 'synced' };
+    await reload();
+    expect(get('frontmatterKey')).toBe('synced');
+    await set('commaList', false);
+    expect(disk.data).toStrictEqual({ ...DEFAULTS, commaList: false, frontmatterKey: 'synced' });
+  });
+});
+
+describe('a data.json that is deleted while loaded', () => {
+  it('is not recreated until the user changes a setting', async () => {
+    const { disk, reload, set } = await loadSettings({ ...DEFAULTS, frontmatterKey: 'kind' });
+    Object.assign(disk, { data: null, exists: false, writes: 0 });
+    await reload();
+    expect(disk.writes).toBe(0);
+    await set('wikilinkFields', 'parent');
+    expect(disk.data).toMatchObject({ wikilinkFields: 'parent' });
   });
 });

@@ -1,43 +1,79 @@
 import type { PluginBase } from 'obsidian-dev-utils/obsidian/plugin/plugin';
 
+import { Notice } from 'obsidian';
 import { noopAsync } from 'obsidian-dev-utils/function';
 import { PluginSettingsComponentBase } from 'obsidian-dev-utils/obsidian/components/plugin-settings-component';
 import { PluginDataHandler } from 'obsidian-dev-utils/obsidian/data-handler';
 
 import { PluginSettings } from './PluginSettings.ts';
 
+interface PendingData {
+  data: unknown;
+}
+
+const UNREADABLE_MESSAGE = 'Note Type Creator could not read its settings file, so it is not saving changes. Changes made before the file can be read again will be lost.';
+
 /**
- * Leaves a missing `data.json` missing until the user changes a setting, so a
- * load never writes defaults where the real file has not arrived yet.
+ * Obsidian's `loadData` does not reject on a bad or half-synced `data.json`: it
+ * resolves with `undefined`, and with `null` only when there is no file. So:
+ *
+ * - No file: left missing until the user changes a setting, so a load never
+ *   writes defaults where the real file has not arrived yet.
+ * - A file that does not read as an object: never written over.
  */
-class LazyDataHandler extends PluginDataHandler {
+class GuardedDataHandler extends PluginDataHandler {
   public isFileAbsent = false;
+  public isUnreadable = false;
+
+  /** Data already read, for the library's next `loadData`. */
+  private pending: PendingData | undefined;
+
+  public constructor(private readonly owner: PluginBase) {
+    super(owner);
+  }
 
   public override async loadData(): Promise<unknown> {
-    const data = await super.loadData();
-    this.isFileAbsent = data === null || data === undefined;
-    return data;
+    const pending = this.pending;
+    this.pending = undefined;
+    return pending ? pending.data : await this.read();
+  }
+
+  /** Reads ahead, to learn whether the file is readable before the library acts on it. */
+  public async readAhead(): Promise<void> {
+    this.pending = { data: await this.read() };
   }
 
   public override async saveData(data: unknown): Promise<void> {
-    if (!this.isFileAbsent) {
+    if (!this.isFileAbsent && !this.isUnreadable) {
       await super.saveData(data);
     }
+  }
+
+  private async read(): Promise<unknown> {
+    const data = await super.loadData();
+    const isFileAbsent = data === null && !(await this.owner.app.vault.adapter.exists(`${this.owner.manifest.dir ?? ''}/data.json`));
+    const isUnreadable = !isFileAbsent && (typeof data !== 'object' || data === null || Array.isArray(data));
+    if (isUnreadable && !this.isUnreadable) {
+      new Notice(UNREADABLE_MESSAGE);
+    }
+    this.isFileAbsent = isFileAbsent;
+    this.isUnreadable = isUnreadable;
+    return isUnreadable ? undefined : data;
   }
 }
 
 export class PluginSettingsComponent extends PluginSettingsComponentBase<PluginSettings> {
-  private readonly lazyDataHandler: LazyDataHandler;
+  private readonly dataGuard: GuardedDataHandler;
   private saveQueue: Promise<void> = noopAsync();
 
   public constructor(plugin: PluginBase) {
-    const lazyDataHandler = new LazyDataHandler(plugin);
+    const dataGuard = new GuardedDataHandler(plugin);
     super({
-      dataHandler: lazyDataHandler,
+      dataHandler: dataGuard,
       pluginEventSource: plugin,
       pluginSettingsClass: PluginSettings
     });
-    this.lazyDataHandler = lazyDataHandler;
+    this.dataGuard = dataGuard;
   }
 
   /**
@@ -52,9 +88,18 @@ export class PluginSettingsComponent extends PluginSettingsComponentBase<PluginS
     await save;
   }
 
+  /** An unreadable file must not reset the settings that are live. */
+  public override async loadFromFile(isInitialLoad: boolean): Promise<void> {
+    await this.dataGuard.readAhead();
+    if (this.dataGuard.isUnreadable && !isInitialLoad) {
+      return;
+    }
+    await super.loadFromFile(isInitialLoad);
+  }
+
   /** Only a user's change comes through here; loading writes by another route. */
   public override async saveToFile(context?: unknown): Promise<void> {
-    this.lazyDataHandler.isFileAbsent = false;
+    this.dataGuard.isFileAbsent = false;
     await super.saveToFile(context);
   }
 }
