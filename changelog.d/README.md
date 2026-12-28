@@ -31,7 +31,8 @@ git add CHANGELOG.md changelog.d/
 git commit -m "Update changelog for vX.Y.Z"
 # bump manifest.json / package.json / versions.json to X.Y.Z
 git commit -am "Release vX.Y.Z"
-git push origin main --tags
+git tag X.Y.Z                            # exactly manifest.json's version, no "v"
+git push origin main X.Y.Z
 ```
 
 The changelog build and the version bump stay in separate commits on
